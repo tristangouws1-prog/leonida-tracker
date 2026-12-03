@@ -1,6 +1,6 @@
 # Leonida Tracker
 
-A phone-friendly web app for ticking off GTA 6 collectibles on a map of Leonida, with filters by type and region and an A–T × 1–29 grid.
+A phone-friendly web app for ticking off GTA 6 collectibles on a map of Leonida, with filters by type and region and an A–T × 1–29 grid. With the grid on, tap a square to show only its items, with a count per type.
 
 ## Run it
 

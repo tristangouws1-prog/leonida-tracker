@@ -29,6 +29,17 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+<section id="squareCard" class="square-card" aria-labelledby="squareTitle" aria-live="polite" hidden>
+  <header class="square-card-head">
+    <h2 id="squareTitle" class="square-card-title"><span id="squareCode" class="sq">A1</span> <span id="squareSummary"></span></h2>
+    <button id="clearSquare" class="close-btn" type="button" aria-label="Close square and show the whole map">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+  <div id="squareTypes" class="sc-summary" role="group" aria-label="Types in this square"></div>
+  <div id="squareList" class="square-card-body"></div>
+</section>
+
 <nav class="bar" aria-label="Tracker controls">
   <div class="bar-progress" aria-hidden="true"><span id="progressFill"></span></div>
   <button id="openFilters" class="bar-filters" type="button" aria-controls="sheet" aria-expanded="false">

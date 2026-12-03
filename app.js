@@ -7,6 +7,7 @@
   const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
   const FOUND_RING = "#3DDBC4";
   const MARKER_EDGE = "#0E1630";
+  const PICK_ZOOM = 2;
 
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat("en");
@@ -34,6 +35,7 @@
     showFound: store.get("showFound", true) !== false,
     grid: store.get("grid", true) !== false,
     style: store.get("style", "night") === "day" ? "day" : "night",
+    square: null,
   };
 
   const itemById = new Map();
@@ -54,6 +56,7 @@
   let highlight;
   let popup;
   let openId = null;
+  let popupClosedAt = 0;
   let rulerFrame = 0;
   let toastTimer = 0;
   let resetArmedAt = 0;
@@ -130,7 +133,7 @@
     applyGrid();
     applyFilters(false);
     $("loading").hidden = true;
-    if (!goToSquare(location.hash.slice(1), { fromHash: true })) drawRulers();
+    if (!selectSquare(location.hash.slice(1), { instant: true })) drawRulers();
   }
 
   function buildMap() {
@@ -235,7 +238,9 @@
     map.on("popupopen", hideToast);
     map.on("popupclose", () => {
       openId = null;
+      popupClosedAt = performance.now();
     });
+    map.on("click", onMapClick);
   }
 
   function radius() {
@@ -254,9 +259,12 @@
 
   function buildMarkers() {
     for (const item of data.items) {
-      const m = L.circleMarker([-item.y, item.x], markerStyle(item));
+      const m = L.circleMarker([-item.y, item.x], { ...markerStyle(item), bubblingMouseEvents: false });
       m.itemId = item.id;
-      m.on("click", () => openItem(item.id));
+      m.on("click", (e) => {
+        if (state.grid && map.getZoom() < PICK_ZOOM) pickSquareAt(e.latlng);
+        else openItem(item.id);
+      });
       markers.set(item.id, m);
     }
   }
@@ -269,8 +277,16 @@
     for (const item of data.items) markers.get(item.id).setStyle(markerStyle(item));
   }
 
+  function matches(item) {
+    return state.types.has(item.type) && state.regions.has(item.region);
+  }
+
   function visible(item) {
-    return state.types.has(item.type) && state.regions.has(item.region) && (state.showFound || !state.found.has(item.id));
+    return (
+      matches(item) &&
+      (state.showFound || !state.found.has(item.id)) &&
+      (!state.square || item.square === state.square)
+    );
   }
 
   function applyFilters(fromUser) {
@@ -286,7 +302,8 @@
     store.set("regions", [...state.regions]);
     store.set("showFound", state.showFound);
     const totals = updateCounts();
-    if (fromUser && shown === 0) {
+    renderSquareCard();
+    if (fromUser && shown === 0 && !state.square) {
       if (!state.types.size) toast("Pick at least one type to see items on the map.");
       else if (totals.total && totals.done === totals.total) toast("You’ve found everything that matches these filters.");
       else toast("Nothing matches these filters.");
@@ -414,6 +431,7 @@
       if (openId === id) popup.setContent(popupContent(item));
     }
     updateCounts();
+    renderSquareCard();
   }
 
   function buildFilters() {
@@ -534,8 +552,9 @@
     const colStep = cellPx >= 20 ? 1 : cellPx >= 10 ? 2 : 4;
     const rowStep = cellPx >= 16 ? 1 : cellPx >= 8 ? 2 : 4;
     const center = map.getCenter();
-    const cc = colOf(center.lng);
-    const cr = rowOf(-center.lat);
+    const picked = state.square ? parseSquare(state.square) : null;
+    const cc = picked ? picked.c : colOf(center.lng);
+    const cr = picked ? picked.r : rowOf(-center.lat);
     const centerIn = inGrid(cc, cr);
 
     let cols = "";
@@ -558,21 +577,54 @@
     }
     rowsEl.innerHTML = rows;
 
-    $("corner").textContent = centerIn ? squareCode(cc, cr) : "–";
+    const corner = $("corner");
+    const code = centerIn ? squareCode(cc, cr) : "–";
+    corner.textContent = code;
+    corner.setAttribute("aria-label", `${picked ? "Selected square" : "Square at the centre of the map"} ${code}. Go to another square`);
   }
 
-  function goToSquare(text, options = {}) {
+  function onMapClick(e) {
+    if (!state.grid) return;
+    if (performance.now() - popupClosedAt < 350) return;
+    pickSquareAt(e.latlng);
+  }
+
+  function pickSquareAt(latlng) {
+    const c = colOf(latlng.lng);
+    const r = rowOf(-latlng.lat);
+    if (!inGrid(c, r)) {
+      clearSquare();
+      return;
+    }
+    const code = squareCode(c, r);
+    if (code !== state.square) selectSquare(code, { focus: "auto" });
+  }
+
+  function countText(left, done) {
+    if (!left && !done) return "Nothing here with your filters";
+    if (!left) return `All ${fmt.format(done)} found`;
+    return `${fmt.format(left)} to find${done ? `, ${fmt.format(done)} found` : ""}`;
+  }
+
+  function cardOffset() {
+    const card = $("squareCard");
+    return card.hidden ? 16 : card.getBoundingClientRect().height + 24;
+  }
+
+  function selectSquare(text, options = {}) {
     const sq = parseSquare(text);
     if (!sq) return false;
-    const bounds = squareBounds(sq.c, sq.r);
+    if (!state.grid) {
+      state.grid = true;
+      store.set("grid", true);
+      applyGrid();
+    }
     const code = squareCode(sq.c, sq.r);
-    map.flyToBounds(bounds, {
-      paddingTopLeft: [44, 44],
-      paddingBottomRight: [20, 20],
-      maxZoom: 4,
-      animate: !reducedMotion() && !options.fromHash,
-      duration: 0.7,
-    });
+    const bounds = squareBounds(sq.c, sq.r);
+    hideToast();
+    state.square = code;
+    if (openId && itemById.get(openId).square !== code) map.closePopup();
+
     highlight.setBounds(bounds);
     if (!map.hasLayer(highlight)) highlight.addTo(map);
     const path = highlight.getElement();
@@ -582,24 +634,109 @@
       path.classList.add("pulse");
     }
 
-    let left = 0;
-    let done = 0;
-    for (const item of data.items) {
-      if (item.square !== code || !state.types.has(item.type) || !state.regions.has(item.region)) continue;
-      if (state.found.has(item.id)) done += 1;
-      else left += 1;
-    }
-    let detail;
-    if (!left && !done) detail = "No items here with your filters";
-    else if (!left) detail = `All ${fmt.format(done)} found`;
-    else detail = `${fmt.format(left)} to find${done ? `, ${fmt.format(done)} found` : ""}`;
-    const message = el("span");
-    message.append(el("span", "sq", code), ` ${detail}`);
-    toast(message);
-
+    applyFilters(false);
+    focusSquare(bounds, options);
     if (location.hash !== `#${code}`) history.replaceState(null, "", `#${code}`);
     scheduleRulers();
     return true;
+  }
+
+  function focusSquare(bounds, options) {
+    const size = map.getSize();
+    const nw = map.latLngToContainerPoint(bounds.getNorthWest());
+    const se = map.latLngToContainerPoint(bounds.getSouthEast());
+    const bottom = size.y - cardOffset();
+    const cellPx = se.x - nw.x;
+    const inView = nw.x >= 36 && nw.y >= 28 && se.x <= size.x - 4 && se.y <= bottom;
+    if (options.focus === "auto" && cellPx >= 150 && inView) return;
+    map.flyToBounds(bounds, {
+      paddingTopLeft: [44, 40],
+      paddingBottomRight: [16, cardOffset()],
+      maxZoom: Math.max(4, options.focus === "auto" ? map.getZoom() : 4),
+      animate: !reducedMotion() && !options.instant,
+      duration: 0.6,
+    });
+  }
+
+  function clearSquare() {
+    if (!state.square) return;
+    state.square = null;
+    highlight.remove();
+    applyFilters(false);
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    scheduleRulers();
+  }
+
+  function renderSquareCard() {
+    const card = $("squareCard");
+    document.body.classList.toggle("has-square", Boolean(state.square));
+    if (!state.square) {
+      card.hidden = true;
+      popup.options.autoPanPaddingBottomRight = L.point(16, 24);
+      return;
+    }
+    const byType = new Map();
+    let left = 0;
+    let done = 0;
+    for (const item of data.items) {
+      if (item.square !== state.square || !matches(item)) continue;
+      const f = state.found.has(item.id);
+      if (f) done += 1;
+      else left += 1;
+      if (!byType.has(item.type)) byType.set(item.type, []);
+      byType.get(item.type).push(item);
+    }
+
+    $("squareCode").textContent = state.square;
+    $("squareSummary").textContent = countText(left, done);
+
+    const list = $("squareList");
+    const strip = $("squareTypes");
+    const rows = [];
+    const badges = [];
+    for (const t of data.types) {
+      const group = byType.get(t.id);
+      if (!group) continue;
+      const tLeft = group.filter((i) => !state.found.has(i.id)).length;
+      const row = el("section", "sc-type");
+      const badge = el("button", tLeft ? "sc-badge" : "sc-badge is-done");
+      badge.type = "button";
+      badge.style.setProperty("--c", t.colour);
+      badge.append(el("span", "type-icon", t.icon), el("span", "sc-badge-count", tLeft ? fmt.format(tLeft) : "✓"));
+      badge.setAttribute("aria-label", `${t.name}: ${countText(tLeft, group.length - tLeft)}`);
+      badge.addEventListener("click", () => row.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
+      badges.push(badge);
+      row.style.setProperty("--c", t.colour);
+      const head = el("div", "sc-type-head");
+      head.append(el("span", "type-icon", t.icon), el("h3", "sc-type-name", t.name), el("span", "sc-type-count", countText(tLeft, group.length - tLeft)));
+      const chips = el("div", "sc-items");
+      for (const item of group) {
+        const f = state.found.has(item.id);
+        if (f && !state.showFound) continue;
+        const b = el("button", f ? "sc-item is-found" : "sc-item", item.name);
+        b.type = "button";
+        if (f) b.setAttribute("aria-label", `${item.name}, found`);
+        b.addEventListener("click", () => openItem(item.id));
+        chips.append(b);
+      }
+      row.append(head);
+      if (chips.childElementCount) row.append(chips);
+      rows.push(row);
+    }
+    if (!rows.length) {
+      const empty = el("div", "sc-empty");
+      const p = el("p", null, "No items in this square match your filters.");
+      const b = el("button", "text-btn small", "Change filters");
+      b.type = "button";
+      b.addEventListener("click", () => openSheet(false));
+      empty.append(p, b);
+      rows.push(empty);
+    }
+    list.replaceChildren(...rows);
+    strip.replaceChildren(...badges);
+    strip.hidden = badges.length < 2;
+    card.hidden = false;
+    popup.options.autoPanPaddingBottomRight = L.point(16, cardOffset());
   }
 
   function toast(message, action) {
@@ -661,6 +798,7 @@
       scheduleRulers();
     } else {
       gridLines.remove();
+      clearSquare();
       highlight.remove();
     }
   }
@@ -727,12 +865,7 @@
     $("squareForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const input = $("squareInput");
-      if (!state.grid) {
-        state.grid = true;
-        store.set("grid", true);
-        applyGrid();
-      }
-      if (goToSquare(input.value)) {
+      if (selectSquare(input.value)) {
         input.removeAttribute("aria-invalid");
         input.blur();
         closeSheet();
@@ -782,10 +915,17 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (!$("sheet").hidden) closeSheet();
-      else map.closePopup();
+      else if (openId) map.closePopup();
+      else clearSquare();
     });
 
-    window.addEventListener("hashchange", () => goToSquare(location.hash.slice(1)));
+    $("clearSquare").addEventListener("click", clearSquare);
+
+    window.addEventListener("hashchange", () => {
+      const code = location.hash.slice(1);
+      if (code) selectSquare(code);
+      else clearSquare();
+    });
     window.addEventListener("resize", scheduleRulers);
   }
 

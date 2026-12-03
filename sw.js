@@ -1,4 +1,4 @@
-const VERSION = "2026-12-03-1";
+const VERSION = "2026-12-03-2";
 const SHELL_CACHE = `leonida-shell-${VERSION}`;
 const TILE_CACHE = "leonida-tiles-v1";
 const TILE_HOST = "fbritoferreira.github.io";
@@ -23,7 +23,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
       .then(() => self.skipWaiting()),
   );
 });
