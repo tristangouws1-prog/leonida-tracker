@@ -1,0 +1,16 @@
+{
+  "name": "Leonida Tracker",
+  "short_name": "Leonida",
+  "description": "Tick off GTA 6 collectibles on a gridded map of Leonida.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060A1B",
+  "theme_color": "#0E1630",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

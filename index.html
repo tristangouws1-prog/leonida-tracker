@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leonida Tracker</title>
+<meta name="description" content="Tick off GTA 6 collectibles on a gridded map of Leonida.">
+<meta name="theme-color" content="#0E1630">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leonida">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="map" aria-label="Map of Leonida"></div>
+
+<div class="rulers">
+  <button id="corner" class="corner sq" type="button" aria-label="Square at the centre of the map. Go to another square">A1</button>
+  <div id="cols" class="ruler ruler-cols" aria-hidden="true"></div>
+  <div id="rows" class="ruler ruler-rows" aria-hidden="true"></div>
+  <div class="crosshair" aria-hidden="true"></div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<nav class="bar" aria-label="Tracker controls">
+  <div class="bar-progress" aria-hidden="true"><span id="progressFill"></span></div>
+  <button id="openFilters" class="bar-filters" type="button" aria-controls="sheet" aria-expanded="false">
+    <span class="bar-filters-label">Filters</span>
+    <span id="filterSummary" class="bar-filters-sub">Loading</span>
+  </button>
+  <p class="bar-count"><strong id="foundCount">0</strong> <span>of <span id="totalCount">0</span> found</span></p>
+  <button id="toggleGrid" class="icon-btn" type="button" aria-pressed="true" aria-label="Grid">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 3v18M15 3v18M3 9h18M3 15h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <button id="toggleStyle" class="icon-btn" type="button" aria-label="Switch to the day map">
+    <svg class="icon-sun" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <svg class="icon-moon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+  </button>
+</nav>
+
+<div id="scrim" class="scrim" hidden></div>
+
+<section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <header class="sheet-head">
+    <h2 id="sheetTitle">Filters</h2>
+    <button id="closeSheet" class="text-btn" type="button">Done</button>
+  </header>
+  <div class="sheet-body">
+    <section class="block">
+      <h3>Region</h3>
+      <div id="regionChips" class="chips"></div>
+    </section>
+
+    <section class="block">
+      <h3><label for="squareInput">Go to a square</label></h3>
+      <form id="squareForm" class="square-form" autocomplete="off">
+        <input id="squareInput" name="square" type="text" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="4" placeholder="H13" aria-describedby="squareHint">
+        <button type="submit" class="solid-btn">Go</button>
+      </form>
+      <p id="squareHint" class="hint">Columns A to T, rows 1 to 29.</p>
+    </section>
+
+    <section class="block">
+      <label class="switch-row" for="showFound">
+        <span>Show items you’ve found</span>
+        <input id="showFound" type="checkbox" role="switch">
+      </label>
+    </section>
+
+    <div id="typeGroups"></div>
+
+    <section class="block">
+      <h3>Your progress</h3>
+      <p class="hint">Progress is saved on this phone. Save a backup before you clear your browser data or switch phones.</p>
+      <div class="row-btns">
+        <button id="backup" class="ghost-btn" type="button">Save backup</button>
+        <label class="ghost-btn" for="restoreFile">Restore backup</label>
+        <input id="restoreFile" type="file" accept="application/json,.json" hidden>
+        <button id="installApp" class="ghost-btn" type="button" hidden>Install app</button>
+      </div>
+      <button id="resetProgress" class="danger-btn" type="button">Clear all progress</button>
+    </section>
+
+    <p class="credits">Map and locations from <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noopener">Open GTA 6 Map</a> by fbritoferreira, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, with regions and grid squares added. Fan project, not affiliated with Rockstar Games.</p>
+  </div>
+</section>
+
+<div id="loading" class="loading" role="status">Loading Leonida</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
